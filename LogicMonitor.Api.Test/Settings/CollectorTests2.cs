@@ -256,7 +256,8 @@ public class CollectorTests2(ITestOutputHelper iTestOutputHelper, Fixture fixtur
 				CollectorPlatformAndArchitecture.Win64,
 				CollectorDownloadType.Bootstrap,
 				CollectorSize.Medium,
-				collectorVersionInt);
+				collectorVersionInt,
+				CancellationToken);
 		}
 		finally
 		{
