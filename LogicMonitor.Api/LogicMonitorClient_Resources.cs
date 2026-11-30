@@ -7,6 +7,24 @@ public partial class LogicMonitorClient
 {
 
 	/// <summary>
+	/// Get ResourceGroup alerts using the default columns, fields, size, offset and filter
+	/// </summary>
+	/// <param name="resourceGroupId"></param>
+	/// <param name="cancellationToken"></param>
+	public Task<Page<Alert>> GetResourceGroupAlertsAsync(
+		int resourceGroupId,
+		CancellationToken cancellationToken)
+		=> GetResourceGroupAlertsAsync(
+			resourceGroupId,
+			string.Empty,
+			false,
+			string.Empty,
+			50,
+			0,
+			string.Empty,
+			cancellationToken);
+
+	/// <summary>
 	/// Get ResourceGroup alerts
 	/// </summary>
 	/// <param name="resourceGroupId"></param>
@@ -19,13 +37,13 @@ public partial class LogicMonitorClient
 	/// <param name="cancellationToken"></param>
 	public Task<Page<Alert>> GetResourceGroupAlertsAsync(
 		int resourceGroupId,
-		[Optional, DefaultParameterValue("")] string customColumns,
-		[Optional] bool needMessage,
-		[Optional, DefaultParameterValue("")] string fields,
-		[Optional, DefaultParameterValue(50)] int size,
-		[Optional] int offset,
-		[Optional, DefaultParameterValue("")] string filter,
-		[Optional] CancellationToken cancellationToken)
+		string customColumns,
+		bool needMessage,
+		string fields,
+		int size,
+		int offset,
+		string filter,
+		CancellationToken cancellationToken)
 		=> GetBySubUrlAsync<Page<Alert>>($"device/groups/{resourceGroupId}/alerts?customColumns={customColumns}&needMessage={needMessage}&fields={fields}&size={size}&offset={offset}&filter={filter}", cancellationToken);
 	private async Task<List<ResourceGroup>> GetAllSubResourceGroups(
 		int resourceGroupId,

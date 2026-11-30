@@ -35,7 +35,28 @@ public partial class LogicMonitorClient
 		[Optional, DefaultParameterValue(CollectorSize.Small)] CollectorSize collectorSize,
 		[Optional] int? collectorVersion)
 		=> DownloadCollectorAsync(collectorId, fileInfo, collectorPlatformAndArchitecture,
-			CancellationToken.None, collectorDownloadType, collectorSize, collectorVersion);
+			collectorDownloadType, collectorSize, collectorVersion, CancellationToken.None);
+
+	/// <summary>
+	///     Download a collector using the default download type, size and version
+	/// </summary>
+	/// <param name="collectorId">The collector ID</param>
+	/// <param name="fileInfo">The fileInfo to download the Collector to</param>
+	/// <param name="collectorPlatformAndArchitecture">The Collector platform and architecture</param>
+	/// <param name="cancellationToken">The cancellation token</param>
+	public Task DownloadCollectorAsync(
+		int collectorId,
+		FileInfo fileInfo,
+		CollectorPlatformAndArchitecture collectorPlatformAndArchitecture,
+		CancellationToken cancellationToken)
+		=> DownloadCollectorAsync(
+			collectorId,
+			fileInfo,
+			collectorPlatformAndArchitecture,
+			CollectorDownloadType.FullPackage,
+			CollectorSize.Small,
+			null,
+			cancellationToken);
 
 	/// <summary>
 	///     Download a collector
@@ -51,10 +72,10 @@ public partial class LogicMonitorClient
 		int collectorId,
 		FileInfo fileInfo,
 		CollectorPlatformAndArchitecture collectorPlatformAndArchitecture,
-		CancellationToken cancellationToken,
-		[Optional, DefaultParameterValue(CollectorDownloadType.FullPackage)] CollectorDownloadType collectorDownloadType,
-		[Optional, DefaultParameterValue(CollectorSize.Small)] CollectorSize collectorSize,
-		[Optional] int? collectorVersion)
+		CollectorDownloadType collectorDownloadType,
+		CollectorSize collectorSize,
+		int? collectorVersion,
+		CancellationToken cancellationToken)
 	{
 		// Get the download token
 		var downloadToken = await GetBySubUrlAsync<DownloadToken>($"setting/collector/collectors/{collectorId}/downloadToken", cancellationToken).ConfigureAwait(false);
