@@ -30,6 +30,8 @@ internal static class SharedHttpTransport
 	{
 		// A cookie container here would replay one client's cookies on another client's requests
 		UseCookies = false,
+		// Redirects are followed by ClientCookieHandler, so each hop gets only the cookies for its own host
+		AllowAutoRedirect = false,
 		PooledConnectionLifetime = PooledConnectionLifetime
 	};
 

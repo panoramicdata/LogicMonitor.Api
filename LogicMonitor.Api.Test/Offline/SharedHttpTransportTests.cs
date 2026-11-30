@@ -62,6 +62,7 @@ public sealed class SharedHttpTransportTests : IDisposable
 		transport.Credentials.Should().BeNull();
 		transport.PreAuthenticate.Should().BeFalse();
 		transport.PooledConnectionLifetime.Should().Be(SharedHttpTransport.PooledConnectionLifetime);
+		transport.AllowAutoRedirect.Should().BeFalse("each client follows redirects itself, with its own cookies");
 	}
 
 	[Fact]
@@ -130,6 +131,109 @@ public sealed class SharedHttpTransportTests : IDisposable
 
 		var device = await GetDeviceAsync(clientB, 2001);
 		device.DisplayName.Should().Be("device");
+	}
+
+	[Fact]
+	public async Task ARedirectToAnotherHost_CarriesNoCookies_AndTheCookiesItSetsStayWithThatHost()
+	{
+		// The listener stands in for both hosts; RewriteToLocal sits below the cookie jar, so the jar sees the real hosts
+		_server.Respond = _ => DeviceJson;
+		_server.SetCookieFor = request => request.Uri!.AbsolutePath switch
+		{
+			"/santaba/rest/device/devices/1001" => "JSESSIONID=portal-session; Path=/",
+			"/landing" => "fromother=1; Path=/",
+			_ => null
+		};
+		_server.RedirectFor = request => request.Uri!.AbsolutePath == "/santaba/rest/device/devices/1002"
+			? "https://other.example.com/landing"
+			: null;
+		using var client = CreateClient(AccessIdA);
+
+		await GetDeviceAsync(client, 1001);
+		await GetDeviceAsync(client, 1002);
+		await GetDeviceAsync(client, 1003);
+
+		var byPath = _server.Requests.ToDictionary(request => request.Uri!.AbsolutePath);
+		byPath["/santaba/rest/device/devices/1002"].Cookie.Should().Be("JSESSIONID=portal-session");
+		byPath["/landing"].Cookie.Should().BeNull("the portal's session cookie must not follow a redirect to another host");
+		byPath["/landing"].Authorization.Should().BeNull("the signature must not follow a redirect");
+		byPath["/santaba/rest/device/devices/1003"].Cookie.Should().Be("JSESSIONID=portal-session", "a cookie from the other host belongs to that host");
+	}
+
+	[Fact]
+	public async Task ACookieSetOnARedirect_IsSentOnTheNextHop()
+	{
+		_server.Respond = _ => DeviceJson;
+		_server.SetCookieFor = request => request.Uri!.AbsolutePath == "/santaba/rest/device/devices/1001" ? "affinity=node-2; Path=/" : null;
+		_server.RedirectFor = request => request.Uri!.AbsolutePath == "/santaba/rest/device/devices/1001" ? "/santaba/rest/device/devices/1002" : null;
+		using var client = CreateClient(AccessIdA);
+
+		await GetDeviceAsync(client, 1001);
+
+		_server.Requests.Select(request => request.Uri!.AbsolutePath).Should().Equal(
+			"/santaba/rest/device/devices/1001",
+			"/santaba/rest/device/devices/1002");
+		_server.Requests.Last().Cookie.Should().Be("affinity=node-2");
+	}
+
+	[Theory]
+	[InlineData("POST", HttpStatusCode.Found, "GET", false)]
+	[InlineData("POST", HttpStatusCode.MovedPermanently, "GET", false)]
+	[InlineData("PUT", HttpStatusCode.SeeOther, "GET", false)]
+	[InlineData("HEAD", HttpStatusCode.SeeOther, "HEAD", true)]
+	[InlineData("POST", HttpStatusCode.TemporaryRedirect, "POST", true)]
+	[InlineData("PATCH", HttpStatusCode.PermanentRedirect, "PATCH", true)]
+	[InlineData("GET", HttpStatusCode.Found, "GET", true)]
+	public void CreateRedirectRequest_FollowsTheRuntimeRules_AndNeverCarriesCredentials(
+		string method,
+		HttpStatusCode statusCode,
+		string expectedMethod,
+		bool keepsContent)
+	{
+		var requestUri = new Uri("https://acme.logicmonitor.com/santaba/rest/a");
+		using var request = new HttpRequestMessage(new HttpMethod(method), requestUri) { Content = new StringContent("{}") };
+		request.Headers.TryAddWithoutValidation("Authorization", "LMv1 id:signature:1");
+		request.Headers.TryAddWithoutValidation("Cookie", "JSESSIONID=x");
+		request.Headers.TryAddWithoutValidation("X-version", "3");
+		using var response = new HttpResponseMessage(statusCode);
+		response.Headers.Location = new Uri("/santaba/rest/b", UriKind.Relative);
+
+		using var next = ClientCookieHandler.CreateRedirectRequest(request, requestUri, response);
+
+		next.Should().NotBeNull();
+		next!.RequestUri.Should().Be(new Uri("https://acme.logicmonitor.com/santaba/rest/b"));
+		next.Method.Method.Should().Be(expectedMethod);
+		(next.Content is not null).Should().Be(keepsContent);
+		next.Headers.Contains("Authorization").Should().BeFalse();
+		next.Headers.Contains("Cookie").Should().BeFalse();
+		next.Headers.GetValues("X-version").Should().Equal("3");
+	}
+
+	[Theory]
+	[InlineData(HttpStatusCode.Found, "http://acme.logicmonitor.com/b")]
+	[InlineData(HttpStatusCode.Found, "ftp://acme.logicmonitor.com/b")]
+	[InlineData(HttpStatusCode.OK, "https://acme.logicmonitor.com/b")]
+	[InlineData(HttpStatusCode.NotModified, "https://acme.logicmonitor.com/b")]
+	public void CreateRedirectRequest_DoesNotFollowADowngradeOrANonRedirect(HttpStatusCode statusCode, string location)
+	{
+		var requestUri = new Uri("https://acme.logicmonitor.com/a");
+		using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
+		using var response = new HttpResponseMessage(statusCode);
+		response.Headers.Location = new Uri(location);
+
+		ClientCookieHandler.CreateRedirectRequest(request, requestUri, response).Should().BeNull();
+	}
+
+	[Fact]
+	public async Task DisposingOneClient_WhileAnotherHasRequestsInFlight_LeavesTheOtherWorking()
+	{
+		_server.Respond = _ => DeviceJson;
+		using var clientB = CreateClient(AccessIdB);
+		var inFlight = Enumerable.Range(0, 20).Select(index => GetDeviceAsync(clientB, 2000 + index)).ToList();
+
+		await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => CreateClient(AccessIdA).Dispose())));
+
+		(await Task.WhenAll(inFlight)).Should().HaveCount(20).And.OnlyContain(device => device.DisplayName == "device");
 	}
 
 	[Fact]
@@ -224,6 +328,11 @@ public sealed class SharedHttpTransportTests : IDisposable
 
 		public Func<WireRequest, string?> SetCookieFor { get; set; } = _ => null;
 
+		/// <summary>
+		/// Where to redirect a request with a 302, or null to answer it.
+		/// </summary>
+		public Func<WireRequest, string?> RedirectFor { get; set; } = _ => null;
+
 		private async Task ServeAsync()
 		{
 			while (!_stopping.IsCancellationRequested)
@@ -244,6 +353,12 @@ public sealed class SharedHttpTransportTests : IDisposable
 					context.Request.Headers["Cookie"]);
 				Requests.Enqueue(recorded);
 				context.Response.ContentType = "application/json";
+				if (RedirectFor(recorded) is { } location)
+				{
+					context.Response.StatusCode = (int)HttpStatusCode.Found;
+					context.Response.RedirectLocation = location;
+				}
+
 				if (SetCookieFor(recorded) is { } setCookie)
 				{
 					context.Response.Headers.Add("Set-Cookie", setCookie);
