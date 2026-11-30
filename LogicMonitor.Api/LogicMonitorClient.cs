@@ -120,9 +120,15 @@ public partial class LogicMonitorClient : IDisposable
 	/// <param name="logicMonitorClientOptions">The options</param>
 	public LogicMonitorClient(
 		LogicMonitorClientOptions logicMonitorClientOptions)
-		: this(logicMonitorClientOptions, new HttpClientHandler { CookieContainer = new CookieContainer() })
+		: this(logicMonitorClientOptions, CreateDefaultHandler())
 	{
 	}
+
+	/// <summary>
+	/// The handler chain a client gets by default: its own cookies over a handle on the shared transport.
+	/// </summary>
+	internal static HttpMessageHandler CreateDefaultHandler()
+		=> new ClientCookieHandler(SharedHttpTransport.Lease());
 
 	internal LogicMonitorClient(
 		LogicMonitorClientOptions logicMonitorClientOptions,
