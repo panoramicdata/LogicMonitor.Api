@@ -20,8 +20,7 @@ public partial class LogicMonitorClient
 	public async Task<PortalVersion> GetVersionAsync(string accountName, CancellationToken cancellationToken)
 	{
 		// The actual Get method
-		// Unsigned and cookie-free, so it can go straight to the shared transport
-		using var _httpClient = new HttpClient(SharedHttpTransport.Lease());
+		using var _httpClient = new HttpClient(CreateDefaultHandler());
 		using var request = new HttpRequestMessage(HttpMethod.Get, $"https://{accountName}.logicmonitor.com/santaba/rest/version");
 		using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 		UpdateSummary(request, response);

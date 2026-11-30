@@ -177,6 +177,7 @@ public sealed class SharedHttpTransportTests : IDisposable
 	}
 
 	[Theory]
+	[InlineData("POST", HttpStatusCode.MultipleChoices, "GET", false)]
 	[InlineData("POST", HttpStatusCode.Found, "GET", false)]
 	[InlineData("POST", HttpStatusCode.MovedPermanently, "GET", false)]
 	[InlineData("PUT", HttpStatusCode.SeeOther, "GET", false)]

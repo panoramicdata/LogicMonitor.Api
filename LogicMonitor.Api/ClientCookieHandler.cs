@@ -4,6 +4,9 @@ namespace LogicMonitor.Api;
 /// Keeps one client's cookies, which the shared transport below it does not hold, and follows redirects itself so
 /// that every hop sends and stores cookies for its own URI, as <see cref="HttpClientHandler"/> does.
 /// </summary>
+/// <remarks>
+/// After a redirect, <see cref="HttpResponseMessage.RequestMessage"/> is the last hop's request, not the caller's.
+/// </remarks>
 internal sealed class ClientCookieHandler(HttpMessageHandler innerHandler) : DelegatingHandler(innerHandler)
 {
 	private const string CookieHeader = "Cookie";
