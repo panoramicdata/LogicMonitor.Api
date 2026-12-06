@@ -172,5 +172,5 @@ public class DataPoint : NamedItem
 	/// Status display names
 	/// </summary>
 	[DataMember(Name = "statusDisplayNames")]
-	public List<string> StatusDisplayNames { get; set; } = [];
+	public List<StatusDisplayName> StatusDisplayNames { get; set; } = [];
 }
